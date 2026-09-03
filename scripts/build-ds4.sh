@@ -30,9 +30,38 @@ if [ ! -d "$SRC_DIR/.git" ]; then
     git clone "$DS4_REPO" "$SRC_DIR"
 fi
 git -C "$SRC_DIR" fetch --all --tags
-git -C "$SRC_DIR" checkout --detach "$DS4_REF"
+# -f discards any patches a previous local run left in the tree.
+git -C "$SRC_DIR" checkout -f --detach "$DS4_REF"
 DS4_SHA="$(git -C "$SRC_DIR" rev-parse HEAD)"
 say "ds4 commit $DS4_SHA"
+
+# Upstream develops on main and publishes no releases, so main is periodically
+# broken for non-Apple backends. Carrying minimal patches keeps the daily build
+# alive without pinning to an old commit and losing every fix landed since.
+#
+# A patch that no longer applies but reverse-applies cleanly means upstream
+# landed the same fix: drop it and continue. Anything else means upstream moved
+# under the patch, which must fail loudly — silently skipping it would ship a
+# build that is missing a fix we believe is present.
+PATCH_DIR="${PATCH_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/patches}"
+APPLIED_PATCHES=""
+if [ -d "$PATCH_DIR" ]; then
+    for p in "$PATCH_DIR"/*.patch; do
+        [ -e "$p" ] || continue
+        name="$(basename "$p")"
+        if git -C "$SRC_DIR" apply --check "$p" 2>/dev/null; then
+            git -C "$SRC_DIR" apply "$p"
+            say "applied patch $name"
+            APPLIED_PATCHES="${APPLIED_PATCHES}${name} "
+        elif git -C "$SRC_DIR" apply --reverse --check "$p" 2>/dev/null; then
+            say "skipping patch $name (already fixed upstream)"
+        else
+            echo "!!! patch $name neither applies nor is already present" >&2
+            echo "!!! upstream moved under it — review before releasing" >&2
+            exit 1
+        fi
+    done
+fi
 
 # ds4's Strix Halo backend includes <rocwmma/internal/...>. librocwmma-dev ships
 # the top-level headers but not internal/, and no distro package provides them,
@@ -154,4 +183,6 @@ else
 fi
 
 echo "$DS4_SHA" > "$OUT_DIR/ds4-commit.txt"
+# The commit alone no longer identifies the build once patches are involved.
+echo "${APPLIED_PATCHES:-none}" > "$OUT_DIR/ds4-patches.txt"
 say "Staged $(du -sh "$OUT_DIR" | cut -f1) in $OUT_DIR"

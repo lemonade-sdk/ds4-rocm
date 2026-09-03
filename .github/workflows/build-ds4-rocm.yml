@@ -78,6 +78,9 @@ jobs:
       # run resolves the same TheRock version. It is recorded so a release can
       # be reproduced exactly.
       rocm_version: ${{ steps.rocm.outputs.rocm_version }}
+      # Which carried patches were actually applied — a build of the same
+      # upstream commit is not the same build if the patch set differed.
+      patches: ${{ steps.package.outputs.patches }}
     steps:
       - uses: actions/checkout@v4
 
@@ -133,6 +136,7 @@ jobs:
           tar -C stage -czf "$name.tar.gz" "$name"
           ls -lh "$name.tar.gz"
           echo "artifact=$name.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "patches=$(cat "stage/$name/ds4-patches.txt")" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -289,6 +293,7 @@ jobs:
           **GPU Target(s)**: ${{ env.GFX_TARGETS }}
           **ROCm Version**: ${{ needs.build.outputs.rocm_version }}
           **ds4 Commit Hash**: ${{ needs.prepare.outputs.ds4_sha }}
+          **Patches Applied**: ${{ needs.build.outputs.patches }}
           **Build Date**: $(date -u '+%Y-%m-%d %H:%M:%S UTC')
 
           Prebuilt [ds4](https://github.com/antirez/ds4) (DwarfStar 4) binaries for ROCm, with the ROCm runtime libraries bundled so no system ROCm install is required.

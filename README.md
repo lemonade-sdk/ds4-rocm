@@ -138,6 +138,27 @@ the **Build ds4 + ROCm** workflow with:
 
 To reproduce a build locally, see `scripts/build-ds4.sh`.
 
+### Patches
+
+Upstream develops on `main` and cuts no releases, so `main` is periodically
+broken for non-Apple backends — antirez builds and tests on Metal, and a break
+in ROCm-or-CUDA-only code can sit on `main` for days. Rather than pin to an old
+commit and lose every fix landed since, `patches/` carries the minimum needed to
+build, and `build-ds4.sh` applies them after checkout.
+
+Each patch is checked three ways:
+
+* applies cleanly — apply it, and record it in `ds4-patches.txt` in the bundle;
+* already reverse-applies — upstream landed the same fix, so skip it;
+* neither — upstream moved under the patch. **Fail the build.** Silently
+  skipping would ship a build missing a fix we believe is present.
+
+That middle case is what makes the daily cron self-healing: when a fix lands
+upstream, the patch drops out on its own with no repo change needed.
+
+Keep patches minimal and upstream them. A patch here is a bug someone else is
+also hitting.
+
 ## License
 
 The build tooling here is MIT. The ds4 binaries it packages are MIT, © the
